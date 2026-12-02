@@ -4,8 +4,8 @@
 export const CONFIG = Object.freeze({
   enabled: true,
   workflowId: 388631778,
-  workflowSha256: "9c5691c12d870495984984c2db5e99a0c26f87f803a030d9563e2719afee974f",
-  policyBindingSha256: "e2ee60783cd08ed784d4e24350da391631a6fc8b216f213b4965319d9d3ec5a3",
+  workflowSha256: "4950b6b0c593c512619b515176da4054b4e080a1c276aa1c28aaab0dd195f483",
+  policyBindingSha256: "b59c8146418577efa8006b320f85d3745bf9f1123fe26ed1e9d1257f888e347d",
   codeSha: 'f3f054851f500af1926b149f13a2ee8890a8c2bc',
 });
 const REPO = 'szoceikaiser/btc-signal-app';

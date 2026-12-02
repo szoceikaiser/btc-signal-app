@@ -91,7 +91,7 @@ jobs:
           import json, os, re, hashlib
           from copy import deepcopy
           from pathlib import Path
-          expected = "e2ee60783cd08ed784d4e24350da391631a6fc8b216f213b4965319d9d3ec5a3"
+          expected = "b59c8146418577efa8006b320f85d3745bf9f1123fe26ed1e9d1257f888e347d"
           raw = os.environ['REVIEWED_MONITOR_JSON']
           if len(raw.encode()) > 128*1024 or not re.fullmatch('[0-9a-f]{64}', expected):
               raise SystemExit('Reviewed monitor policy not bound')

@@ -86,4 +86,18 @@ jobs:
           BTC_ACTIONS_EXPLICIT_START_MS: ${{ inputs.expected_start_ms }}
           BTC_HOSTED_RECEIPT_WRITE_TOKEN: ${{ secrets.BTC_HOSTED_RECEIPT_WRITE_TOKEN }}
         run: |-
-          python3 -c 'import hashlib,runpy,sys,pathlib; exec("try:\n p=\"../extension/tools/pinned_delivery_entry.py\"\n if hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()!=\"6156b5b9a7e7e755ef6f3bc0b2504db446781983e192adb32006f7c69355c6ef\": raise ValueError()\n runpy.run_path(p,run_name=\"__main__\")\nexcept SystemExit: raise\nexcept BaseException: sys.exit(\"delivery phase=bootstrap reason=binding_refused\")")' --core . --extension ../extension --manifest-sha256 4fd7155ce85380f1176dcd09771766e91197489f12319edcee6b665c8df254a8 --tool p4_hosted_backup.py -- verifier
+          python3 - <<'PY'
+          import hashlib, sys
+          from pathlib import Path
+          try:
+              path = Path('../extension/ops/continuous/backup_diagnostic.py')
+              body = path.read_bytes()
+              if hashlib.sha256(body).hexdigest() != '4b22e5b91c025395b9c9578a129448f3a01df3e6f35fd94538fdd29170df3e75':
+                  raise ValueError()
+              scope = {'__name__': 'reviewed_backup_diagnostic'}
+              exec(compile(body, str(path), 'exec'), scope)
+              status = scope['execute'](Path('.'), Path('../extension'), '6156b5b9a7e7e755ef6f3bc0b2504db446781983e192adb32006f7c69355c6ef', '4fd7155ce85380f1176dcd09771766e91197489f12319edcee6b665c8df254a8', '0c2af464f2cd0a44f6ebd0dc2ebd5eee83d168eabc9c9879a5a2d848084fc579', '7b480e46d35cdb21dd3a5b1ea05a9b4a3ab94b97c7a6d8144dcef2b857f1dd64', mode='verifier')
+          except Exception:
+              sys.exit('backup diagnostic phase=bootstrap reason=binding_refused')
+          sys.exit(status)
+          PY
