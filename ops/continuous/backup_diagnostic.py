@@ -13,6 +13,48 @@ RESTORE_ATTEMPTS = {
     'fresh-blocked': 'independent_readback',
 }
 
+# Public labels only. Exception messages, runtime paths and frame locals can
+# contain deployment data and must never be serialized into Actions logs.
+RESTORE_SOURCES = {
+    'core': ('tools/p3_backup_chain.py', 'tools/p4_hosted_backup.py',
+             'tools/produktion_store.py', 'engine/durable_delivery.py',
+             'engine/github_delivery.py', 'engine/local_publication.py',
+             'engine/production_contract.py'),
+    'extension': ('ops/continuous/backup/p4_backup_pair.py',),
+}
+RESTORE_ERROR_TYPES = frozenset({
+    'AssertionError', 'BrokenPipeError', 'CalledProcessError', 'FileExistsError',
+    'FileNotFoundError', 'IndexError', 'JSONDecodeError', 'KeyError', 'MemoryError',
+    'OSError', 'PermissionError', 'ProcessLookupError', 'QuotaStopped', 'RuntimeError',
+    'TimeoutError', 'TimeoutExpired', 'TypeError', 'UnboundLocalError', 'ValueError',
+})
+
+
+def restore_failure(exc, sources):
+    def location(error):
+        name = type(error).__name__
+        result = {'type': name if name in RESTORE_ERROR_TYPES else 'other',
+                  'source': None, 'line': None}
+        frame = error.__traceback__
+        while frame is not None:
+            label = sources.get(frame.tb_frame.f_code.co_filename)
+            if label is not None:
+                result.update(source=label, line=frame.tb_lineno)
+            frame = frame.tb_next
+        return result
+
+    origin = exc
+    seen = {id(exc)}
+    for _ in range(16):
+        previous = origin.__cause__
+        if previous is None and not origin.__suppress_context__:
+            previous = origin.__context__
+        if previous is None or id(previous) in seen:
+            break
+        seen.add(id(previous))
+        origin = previous
+    return {'raised': location(exc), 'origin': location(origin)}
+
 REASONS = {
     'Shared HTTP/transfer limit': 'bounded_resource_limit',
     'Destination capacity': 'bounded_resource_limit',
@@ -75,6 +117,7 @@ def execute(core, extension, loader_hash, manifest_hash, source_hash, pair_hash,
     reason = 'refused'
     restore_attempt = None
     restore_step = None
+    restore_error = None
     try:
         with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
             if mode not in ('producer', 'verifier'):
@@ -109,6 +152,12 @@ def execute(core, extension, loader_hash, manifest_hash, source_hash, pair_hash,
             if scope['pair'] is not pair:
                 raise ValueError()
             original_restore = pair.restore
+            sources = {}
+            for label, root in (('core', core), ('extension', extension)):
+                for relative in RESTORE_SOURCES[label]:
+                    path = root / relative
+                    for filename in (str(path), str(path.resolve())):
+                        sources[filename] = label + '/' + relative
 
             def new_budget(root):
                 nonlocal budget
@@ -143,7 +192,7 @@ def execute(core, extension, loader_hash, manifest_hash, source_hash, pair_hash,
                 setattr(namespace, name, checked)
 
             def restore(root, manifest, target, required, budget=None):
-                nonlocal phase, restore_attempt, restore_step
+                nonlocal phase, restore_attempt, restore_step, restore_error
                 prior_phase = phase
                 name = Path(target).name
                 phase = 'package_restore'
@@ -151,12 +200,14 @@ def execute(core, extension, loader_hash, manifest_hash, source_hash, pair_hash,
                                    else RESTORE_ATTEMPTS.get(name, 'unclassified'))
                 try:
                     result = original_restore(root, manifest, target, required, budget)
-                except Exception:
+                except Exception as exc:
                     if restore_step is None:
                         restore_step = 'paired_restore'
+                    restore_error = restore_failure(exc, sources)
                     raise
                 phase = prior_phase
                 restore_attempt = restore_step = None
+                restore_error = None
                 return result
 
             def run(*args, **kwargs):
@@ -194,8 +245,11 @@ def execute(core, extension, loader_hash, manifest_hash, source_hash, pair_hash,
             status = scope['cli']([mode])
     except Exception:
         status = 20
-    print(json.dumps({'phase':phase, 'reason':'ok' if status == 0 else reason,
+    report = {'phase':phase, 'reason':'ok' if status == 0 else reason,
                       'http':getattr(budget, 'http', 0), 'mutations':getattr(budget, 'mutations', 0),
                       'reserved_transfer_bytes':getattr(budget, 'transfer', 0),
-                      'restore_attempt': restore_attempt, 'restore_step': restore_step}, sort_keys=True))
+                      'restore_attempt': restore_attempt, 'restore_step': restore_step}
+    if restore_error is not None:
+        report['restore_error'] = restore_error
+    print(json.dumps(report, sort_keys=True))
     return status

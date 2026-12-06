@@ -92,7 +92,7 @@ jobs:
           try:
               path = Path('../extension/ops/continuous/backup_diagnostic.py')
               body = path.read_bytes()
-              if hashlib.sha256(body).hexdigest() != '4b22e5b91c025395b9c9578a129448f3a01df3e6f35fd94538fdd29170df3e75':
+              if hashlib.sha256(body).hexdigest() != '245e328abcd3c13642830c5e9f8e4507b948768401abed0c26935f53f63e6939':
                   raise ValueError()
               scope = {'__name__': 'reviewed_backup_diagnostic'}
               exec(compile(body, str(path), 'exec'), scope)
